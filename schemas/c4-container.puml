@@ -1,0 +1,82 @@
+@startuml C4_Container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контейнеров системы "Умный дом" (C4 Model - Container Level)
+
+Person(user, "Пользователь", "Владелец умного дома")
+
+System_Boundary(smartHomeSystem, "Умный дом (Микросервисная архитектура)") {
+    Container(apiGateway, "API Gateway", "Kong/NGINX", "Единая точка входа, маршрутизация запросов, аутентификация")
+    
+    Container(deviceService, "Device Management Service", "Go", "Управление устройствами: регистрация, конфигурация, CRUD операции")
+    
+    Container(telemetryService, "Telemetry Service", "Go", "Сбор и хранение телеметрических данных с датчиков")
+    
+    Container(heatingService, "Heating Control Service", "Go", "Управление системами отопления, автоматизация")
+    
+    Container(notificationService, "Notification Service", "Go", "Отправка уведомлений пользователям")
+    
+    Container(analyticsService, "Analytics Service", "Python", "Анализ данных, предиктивная аналитика")
+    
+    Container(webApp, "Web Application", "React", "Веб-интерфейс для пользователей")
+    
+    ContainerQueue(messageBroker, "Message Broker", "RabbitMQ/Kafka", "Асинхронная передача событий между сервисами")
+}
+
+ContainerDb(deviceDb, "Device Database", "PostgreSQL", "Хранение данных об устройствах и их конфигурации")
+
+ContainerDb(telemetryDb, "Telemetry Database", "TimescaleDB/InfluxDB", "Хранение временных рядов телеметрических данных")
+
+ContainerDb(heatingDb, "Heating Database", "PostgreSQL", "Хранение конфигураций и расписаний отопления")
+
+ContainerDb(analyticsDb, "Analytics Database", "PostgreSQL", "Хранение аналитических данных и отчётов")
+
+System_Ext(temperatureAPI, "Temperature API", "Внешний сервис для получения данных с датчиков")
+
+System_Ext(iotDevices, "IoT Устройства", "Датчики и системы отопления")
+
+System_Ext(emailService, "Email Service", "Внешний сервис отправки email")
+
+System_Ext(smsService, "SMS Service", "Внешний сервис отправки SMS")
+
+' User interactions
+Rel(user, webApp, "Использует", "HTTPS")
+Rel(user, apiGateway, "API запросы", "HTTPS/REST")
+
+' Web App interactions
+Rel(webApp, apiGateway, "API запросы", "HTTPS/REST")
+
+' API Gateway routing
+Rel(apiGateway, deviceService, "Маршрутизирует запросы", "HTTP/REST")
+Rel(apiGateway, telemetryService, "Маршрутизирует запросы", "HTTP/REST")
+Rel(apiGateway, heatingService, "Маршрутизирует запросы", "HTTP/REST")
+Rel(apiGateway, analyticsService, "Маршрутизирует запросы", "HTTP/REST")
+
+' Service to Database
+Rel(deviceService, deviceDb, "Читает/записывает", "PostgreSQL Protocol")
+Rel(telemetryService, telemetryDb, "Записывает временные ряды", "SQL/InfluxQL")
+Rel(heatingService, heatingDb, "Читает/записывает", "PostgreSQL Protocol")
+Rel(analyticsService, analyticsDb, "Читает/записывает", "PostgreSQL Protocol")
+
+' Service to Message Broker
+Rel(deviceService, messageBroker, "Публикует события устройств", "AMQP")
+Rel(telemetryService, messageBroker, "Публикует события телеметрии", "AMQP")
+Rel(heatingService, messageBroker, "Публикует/подписывается на события", "AMQP")
+Rel(notificationService, messageBroker, "Подписывается на события", "AMQP")
+Rel(analyticsService, messageBroker, "Подписывается на события", "AMQP")
+
+' Cross-service communication
+Rel(heatingService, deviceService, "Запрашивает данные устройств", "HTTP/REST")
+Rel(heatingService, telemetryService, "Запрашивает показания датчиков", "HTTP/REST")
+Rel(analyticsService, telemetryService, "Запрашивает исторические данные", "HTTP/REST")
+
+' External integrations
+Rel(telemetryService, temperatureAPI, "Получает данные датчиков", "HTTP/REST")
+Rel(deviceService, iotDevices, "Управляет устройствами", "MQTT/CoAP")
+Rel(heatingService, iotDevices, "Отправляет команды", "MQTT/CoAP")
+Rel(notificationService, emailService, "Отправляет email", "SMTP/API")
+Rel(notificationService, smsService, "Отправляет SMS", "HTTP/API")
+
+@enduml

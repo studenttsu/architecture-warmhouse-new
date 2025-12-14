@@ -1,0 +1,83 @@
+@startuml C4_Component_HeatingService
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов Heating Control Service (C4 Model - Component Level)
+
+Container(apiGateway, "API Gateway", "Kong/NGINX", "Маршрутизация запросов")
+
+ContainerDb(heatingDb, "Heating Database", "PostgreSQL", "Конфигурации отопления")
+
+ContainerQueue(messageBroker, "Message Broker", "RabbitMQ", "Передача событий")
+
+Container(deviceService, "Device Service", "Go", "Управление устройствами")
+
+Container(telemetryService, "Telemetry Service", "Go", "Телеметрические данные")
+
+System_Ext(heatingDevices, "Системы отопления", "Физические устройства")
+
+Container_Boundary(heatingService, "Heating Control Service") {
+    Component(heatingAPI, "Heating API Controller", "Go/Gin", "REST API для управления отоплением")
+    
+    Component(heatingCommandHandler, "Heating Command Handler", "Go", "Обработка команд управления отоплением")
+    
+    Component(automationEngine, "Automation Engine", "Go", "Автоматическое управление на основе правил")
+    
+    Component(scheduleManager, "Schedule Manager", "Go", "Управление расписаниями отопления")
+    
+    Component(temperatureController, "Temperature Controller", "Go", "PID-контроллер для поддержания температуры")
+    
+    Component(ruleEngine, "Rule Engine", "Go", "Обработка бизнес-правил и сценариев")
+    
+    Component(heatingRepository, "Heating Repository", "Go", "Слой доступа к данным")
+    
+    Component(eventListener, "Event Listener", "Go", "Обработка событий от других сервисов")
+    
+    Component(eventPublisher, "Event Publisher", "Go", "Публикация событий отопления")
+    
+    Component(deviceClient, "Device Service Client", "Go", "Клиент для Device Service")
+    
+    Component(telemetryClient, "Telemetry Service Client", "Go", "Клиент для Telemetry Service")
+}
+
+' External interactions
+Rel(apiGateway, heatingAPI, "HTTP-запросы", "REST/JSON")
+
+' API interactions
+Rel(heatingAPI, heatingCommandHandler, "Делегирует команды")
+Rel(heatingAPI, scheduleManager, "Управляет расписаниями")
+Rel(heatingAPI, automationEngine, "Настраивает автоматизацию")
+
+' Command handling
+Rel(heatingCommandHandler, deviceClient, "Запрашивает устройства")
+Rel(heatingCommandHandler, heatingRepository, "Сохраняет команды")
+Rel(heatingCommandHandler, eventPublisher, "Публикует события")
+
+' Automation flow
+Rel(automationEngine, ruleEngine, "Применяет правила")
+Rel(automationEngine, temperatureController, "Вычисляет управляющие воздействия")
+Rel(automationEngine, telemetryClient, "Получает текущую температуру")
+Rel(automationEngine, heatingCommandHandler, "Отправляет команды")
+
+' Schedule management
+Rel(scheduleManager, heatingRepository, "Сохраняет расписания")
+Rel(scheduleManager, automationEngine, "Триггерит по расписанию")
+
+' Temperature control
+Rel(temperatureController, telemetryClient, "Получает показания")
+Rel(temperatureController, heatingCommandHandler, "Корректирует мощность")
+
+' Event handling
+Rel(eventListener, messageBroker, "Подписывается на события", "AMQP")
+Rel(eventListener, automationEngine, "Триггерит автоматизацию")
+Rel(eventPublisher, messageBroker, "Публикует события", "AMQP")
+
+' Repository
+Rel(heatingRepository, heatingDb, "SQL-запросы", "PostgreSQL")
+
+' External service clients
+Rel(deviceClient, deviceService, "HTTP-запросы", "REST")
+Rel(telemetryClient, telemetryService, "HTTP-запросы", "REST")
+
+@enduml

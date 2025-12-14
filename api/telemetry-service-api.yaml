@@ -1,0 +1,707 @@
+openapi: 3.0.3
+info:
+  title: Telemetry Service API
+  description: |
+    REST API для сбора и анализа телеметрических данных с IoT устройств.
+    
+    Сервис предоставляет функциональность для:
+    - Получения текущих показаний датчиков
+    - Запроса исторических данных
+    - Управления правилами алертов
+    - Получения агрегированных данных
+  version: 1.0.0
+  contact:
+    name: Smart Home API Support
+    email: api@smarthome.com
+
+servers:
+  - url: http://localhost:8082/api/v1
+    description: Development server
+  - url: https://telemetry.smarthome.com/v1
+    description: Production server
+
+tags:
+  - name: Telemetry
+    description: Операции с телеметрическими данными
+  - name: Alerts
+    description: Управление алертами и правилами
+
+paths:
+  /telemetry/current:
+    get:
+      tags:
+        - Telemetry
+      summary: Получить текущие показания датчиков
+      description: Возвращает последние показания для указанных устройств
+      parameters:
+        - name: device_id
+          in: query
+          description: ID устройства (можно указать несколько)
+          schema:
+            type: array
+            items:
+              type: integer
+              format: int64
+          style: form
+          explode: true
+        - name: sensor_type
+          in: query
+          description: Тип датчика
+          schema:
+            type: string
+            enum: [temperature, humidity, pressure, power_consumption, battery_level]
+        - name: location
+          in: query
+          description: Местоположение устройства
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Успешный ответ с текущими показаниями
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TelemetryReading'
+              examples:
+                temperature:
+                  value:
+                    - device_id: 1
+                      sensor_type: "temperature"
+                      value: 22.5
+                      unit: "celsius"
+                      quality: 100
+                      timestamp: "2024-12-14T12:00:00Z"
+                      location: "Living Room"
+                    - device_id: 2
+                      sensor_type: "temperature"
+                      value: 19.8
+                      unit: "celsius"
+                      quality: 95
+                      timestamp: "2024-12-14T12:00:05Z"
+                      location: "Bedroom"
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /telemetry/history:
+    get:
+      tags:
+        - Telemetry
+      summary: Получить исторические данные
+      description: Возвращает телеметрические данные за указанный период
+      parameters:
+        - name: device_id
+          in: query
+          required: true
+          description: ID устройства
+          schema:
+            type: integer
+            format: int64
+        - name: sensor_type
+          in: query
+          required: true
+          description: Тип датчика
+          schema:
+            type: string
+        - name: start_time
+          in: query
+          required: true
+          description: Начало периода (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+        - name: end_time
+          in: query
+          required: true
+          description: Конец периода (ISO 8601)
+          schema:
+            type: string
+            format: date-time
+        - name: interval
+          in: query
+          description: Интервал агрегации
+          schema:
+            type: string
+            enum: [raw, 1min, 5min, 1hour, 1day]
+            default: raw
+      responses:
+        '200':
+          description: Успешный ответ с историческими данными
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device_id:
+                    type: integer
+                    format: int64
+                  sensor_type:
+                    type: string
+                  interval:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TelemetryDataPoint'
+              examples:
+                hourly_aggregation:
+                  value:
+                    device_id: 1
+                    sensor_type: "temperature"
+                    interval: "1hour"
+                    data:
+                      - timestamp: "2024-12-14T00:00:00Z"
+                        avg_value: 21.2
+                        min_value: 20.5
+                        max_value: 22.1
+                        count: 3600
+                      - timestamp: "2024-12-14T01:00:00Z"
+                        avg_value: 20.8
+                        min_value: 20.1
+                        max_value: 21.5
+                        count: 3600
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /telemetry/statistics:
+    get:
+      tags:
+        - Telemetry
+      summary: Получить статистику по датчику
+      description: Возвращает статистические данные за период
+      parameters:
+        - name: device_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: sensor_type
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          description: Период для статистики
+          schema:
+            type: string
+            enum: [24h, 7d, 30d, 90d]
+            default: 24h
+      responses:
+        '200':
+          description: Статистические данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryStatistics'
+              examples:
+                temperature_stats:
+                  value:
+                    device_id: 1
+                    sensor_type: "temperature"
+                    period: "24h"
+                    avg_value: 21.5
+                    min_value: 19.2
+                    max_value: 23.8
+                    stddev: 1.2
+                    total_readings: 86400
+                    data_quality: 98.5
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /alerts/rules:
+    get:
+      tags:
+        - Alerts
+      summary: Получить список правил алертов
+      description: Возвращает все правила алертов для пользователя
+      parameters:
+        - name: device_id
+          in: query
+          description: Фильтр по ID устройства
+          schema:
+            type: integer
+            format: int64
+        - name: is_active
+          in: query
+          description: Фильтр по активности правила
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Список правил алертов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlertRule'
+              examples:
+                temperature_rules:
+                  value:
+                    - id: 1
+                      device_id: 1
+                      user_id: 100
+                      rule_name: "High Temperature Alert"
+                      sensor_type: "temperature"
+                      condition: "greater_than"
+                      threshold: 25.0
+                      hysteresis: 0.5
+                      severity: "warning"
+                      is_active: true
+                      cooldown_minutes: 30
+                      created_at: "2024-01-15T08:00:00Z"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Alerts
+      summary: Создать правило алерта
+      description: Создает новое правило для генерации алертов
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRuleCreate'
+            examples:
+              temperature_alert:
+                summary: Алерт при высокой температуре
+                value:
+                  device_id: 1
+                  rule_name: "High Temperature Alert"
+                  sensor_type: "temperature"
+                  condition: "greater_than"
+                  threshold: 25.0
+                  hysteresis: 0.5
+                  severity: "warning"
+                  cooldown_minutes: 30
+      responses:
+        '201':
+          description: Правило успешно создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRule'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /alerts/rules/{id}:
+    put:
+      tags:
+        - Alerts
+      summary: Обновить правило алерта
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRuleUpdate'
+      responses:
+        '200':
+          description: Правило успешно обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRule'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Alerts
+      summary: Удалить правило алерта
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Правило успешно удалено
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /alerts:
+    get:
+      tags:
+        - Alerts
+      summary: Получить список алертов
+      description: Возвращает алерты с возможностью фильтрации
+      parameters:
+        - name: device_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [critical, warning, info]
+        - name: is_resolved
+          in: query
+          schema:
+            type: boolean
+        - name: start_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Список алертов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alert'
+              examples:
+                alerts:
+                  value:
+                    - id: 1
+                      device_id: 1
+                      alert_rule_id: 1
+                      alert_type: "temperature_threshold_exceeded"
+                      severity: "warning"
+                      message: "Temperature exceeded 25°C threshold"
+                      threshold_value: 25.0
+                      actual_value: 26.3
+                      is_resolved: false
+                      created_at: "2024-12-14T12:30:00Z"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /alerts/{id}/acknowledge:
+    post:
+      tags:
+        - Alerts
+      summary: Подтвердить алерт
+      description: Отмечает алерт как просмотренный
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Алерт подтвержден
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  acknowledged_at:
+                    type: string
+                    format: date-time
+              example:
+                message: "Alert acknowledged"
+                acknowledged_at: "2024-12-14T12:35:00Z"
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    TelemetryReading:
+      type: object
+      properties:
+        device_id:
+          type: integer
+          format: int64
+        sensor_type:
+          type: string
+        value:
+          type: number
+          format: double
+        unit:
+          type: string
+        quality:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Качество данных (0-100%)
+        timestamp:
+          type: string
+          format: date-time
+        location:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+
+    TelemetryDataPoint:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        avg_value:
+          type: number
+          format: double
+        min_value:
+          type: number
+          format: double
+        max_value:
+          type: number
+          format: double
+        count:
+          type: integer
+          description: Количество измерений в интервале
+
+    TelemetryStatistics:
+      type: object
+      properties:
+        device_id:
+          type: integer
+          format: int64
+        sensor_type:
+          type: string
+        period:
+          type: string
+        avg_value:
+          type: number
+          format: double
+        min_value:
+          type: number
+          format: double
+        max_value:
+          type: number
+          format: double
+        stddev:
+          type: number
+          format: double
+          description: Стандартное отклонение
+        total_readings:
+          type: integer
+        data_quality:
+          type: number
+          format: double
+          description: Средний процент качества данных
+
+    AlertRule:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        device_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        rule_name:
+          type: string
+        sensor_type:
+          type: string
+        condition:
+          type: string
+          enum: [greater_than, less_than, equals, out_of_range]
+        threshold:
+          type: number
+          format: double
+        hysteresis:
+          type: number
+          format: double
+          description: Гистерезис для предотвращения дребезга
+        severity:
+          type: string
+          enum: [critical, warning, info]
+        is_active:
+          type: boolean
+        cooldown_minutes:
+          type: integer
+          description: Минимальный интервал между алертами
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AlertRuleCreate:
+      type: object
+      required:
+        - device_id
+        - rule_name
+        - sensor_type
+        - condition
+        - threshold
+        - severity
+      properties:
+        device_id:
+          type: integer
+          format: int64
+        rule_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        sensor_type:
+          type: string
+        condition:
+          type: string
+          enum: [greater_than, less_than, equals, out_of_range]
+        threshold:
+          type: number
+          format: double
+        hysteresis:
+          type: number
+          format: double
+          default: 0.0
+        severity:
+          type: string
+          enum: [critical, warning, info]
+        cooldown_minutes:
+          type: integer
+          default: 15
+
+    AlertRuleUpdate:
+      type: object
+      properties:
+        rule_name:
+          type: string
+        threshold:
+          type: number
+          format: double
+        hysteresis:
+          type: number
+          format: double
+        severity:
+          type: string
+          enum: [critical, warning, info]
+        is_active:
+          type: boolean
+        cooldown_minutes:
+          type: integer
+
+    Alert:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        device_id:
+          type: integer
+          format: int64
+        alert_rule_id:
+          type: integer
+          format: int64
+        alert_type:
+          type: string
+        severity:
+          type: string
+          enum: [critical, warning, info]
+        message:
+          type: string
+        threshold_value:
+          type: number
+          format: double
+        actual_value:
+          type: number
+          format: double
+        is_resolved:
+          type: boolean
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        acknowledged_by:
+          type: integer
+          format: int64
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+
+  responses:
+    BadRequestError:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Bad Request"
+            message: "Invalid query parameters"
+            code: "INVALID_REQUEST"
+
+    NotFoundError:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Not Found"
+            message: "Alert rule not found"
+            code: "RULE_NOT_FOUND"
+
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Internal Server Error"
+            message: "An unexpected error occurred"
+            code: "INTERNAL_ERROR"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

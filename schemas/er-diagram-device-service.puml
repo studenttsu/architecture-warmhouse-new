@@ -1,0 +1,149 @@
+@startuml ER_Diagram_DeviceService
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define primary_key(x) <b><u>x</u></b>
+!define foreign_key(x) <i>x</i>
+!define unique(x) <color:green>x</color>
+
+title ER-диаграмма Device Management Service
+
+entity User {
+    primary_key(id): BIGSERIAL
+    --
+    email: VARCHAR(255) unique
+    first_name: VARCHAR(100)
+    last_name: VARCHAR(100)
+    created_at: TIMESTAMP
+}
+
+entity House {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(owner_id): BIGINT
+    name: VARCHAR(255)
+    address: TEXT
+    timezone: VARCHAR(50)
+    created_at: TIMESTAMP
+}
+
+entity DeviceType {
+    primary_key(id): BIGSERIAL
+    --
+    name: VARCHAR(100) unique
+    category: VARCHAR(50)
+    description: TEXT
+    capabilities: JSONB
+    protocol: VARCHAR(50)
+    icon: VARCHAR(255)
+    created_at: TIMESTAMP
+    --
+    Примеры:
+    - Датчик температуры
+    - Система отопления
+    - Контроллер освещения
+    - Дверной замок
+    - Камера
+}
+
+entity Device {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(house_id): BIGINT
+    foreign_key(device_type_id): BIGINT
+    name: VARCHAR(255)
+    serial_number: VARCHAR(100) unique
+    manufacturer: VARCHAR(100)
+    model: VARCHAR(100)
+    firmware_version: VARCHAR(50)
+    location: VARCHAR(255)
+    status: VARCHAR(50)
+    is_online: BOOLEAN
+    last_seen: TIMESTAMP
+    metadata: JSONB
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    Статус: active, inactive, error, maintenance
+}
+
+entity DeviceConfiguration {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    config_key: VARCHAR(100)
+    config_value: TEXT
+    data_type: VARCHAR(50)
+    is_encrypted: BOOLEAN
+    description: TEXT
+    updated_at: TIMESTAMP
+    --
+    Примеры конфигураций:
+    - update_interval: 30
+    - temperature_offset: 0.5
+    - mqtt_topic: home/sensor/1
+}
+
+entity DeviceCommand {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    foreign_key(user_id): BIGINT
+    command_type: VARCHAR(100)
+    parameters: JSONB
+    status: VARCHAR(50)
+    result: TEXT
+    error_message: TEXT
+    retry_count: INTEGER
+    executed_at: TIMESTAMP
+    created_at: TIMESTAMP
+    --
+    Типы команд:
+    - turn_on, turn_off
+    - set_temperature
+    - update_firmware
+    - reset
+}
+
+entity DeviceEvent {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    event_type: VARCHAR(100)
+    event_data: JSONB
+    severity: VARCHAR(50)
+    timestamp: TIMESTAMP
+    --
+    Типы событий:
+    - device_registered
+    - device_activated
+    - device_deactivated
+    - device_error
+    - firmware_updated
+}
+
+' Relationships
+User ||--o{ House : "owns"
+House ||--o{ Device : "contains"
+DeviceType ||--o{ Device : "categorizes"
+Device ||--o{ DeviceConfiguration : "configured by"
+Device ||--o{ DeviceCommand : "receives"
+Device ||--o{ DeviceEvent : "generates"
+User ||--o{ DeviceCommand : "sends"
+
+note right of Device
+  Центральная сущность сервиса.
+  Хранит информацию о физических
+  и виртуальных устройствах.
+  
+  Metadata содержит специфичные
+  для типа устройства параметры.
+end note
+
+note right of DeviceConfiguration
+  Гибкая конфигурация устройств
+  по принципу key-value.
+  
+  Поддерживает шифрование
+  чувствительных данных.
+end note
+
+@enduml

@@ -1,0 +1,132 @@
+@startuml HeatingAutomationSequence
+!theme plain
+
+title Sequence Diagram: Автоматическое управление отоплением (C4 Model - Code Level)
+
+actor User
+participant "Heating API" as API
+participant "Automation Engine" as Engine
+participant "Telemetry Client" as TelemetryClient
+participant "Telemetry Service" as TelemetryService
+participant "Temperature Controller" as Controller
+participant "Rule Engine" as RuleEngine
+participant "Heating Command Handler" as CommandHandler
+participant "Device Client" as DeviceClient
+participant "Device Service" as DeviceService
+participant "Event Publisher" as EventPublisher
+participant "Message Broker" as Broker
+database "Heating DB" as DB
+
+== Настройка автоматизации ==
+User -> API: POST /api/v1/heating/automation\\n{targetTemp: 22, location: "Гостиная"}
+activate API
+
+API -> Engine: ConfigureAutomation(config)
+activate Engine
+
+Engine -> DB: SaveAutomationConfig(config)
+activate DB
+DB --> Engine: Success
+deactivate DB
+
+Engine -> EventPublisher: Publish(AutomationConfigured)
+activate EventPublisher
+EventPublisher -> Broker: Publish event
+deactivate EventPublisher
+
+Engine --> API: Configuration saved
+deactivate Engine
+
+API --> User: 200 OK
+deactivate API
+
+== Периодическая проверка температуры ==
+loop Every 30 seconds
+    Engine -> TelemetryClient: GetCurrentTemperature(location)
+    activate TelemetryClient
+    
+    TelemetryClient -> TelemetryService: GET /api/v1/telemetry/current?location=Гостиная
+    activate TelemetryService
+    TelemetryService --> TelemetryClient: {temperature: 19.5, timestamp: ...}
+    deactivate TelemetryService
+    
+    TelemetryClient --> Engine: Данные температуры
+    deactivate TelemetryClient
+    
+    Engine -> RuleEngine: EvaluateRules(currentTemp, targetTemp)
+    activate RuleEngine
+    
+    alt Температура ниже целевой
+        RuleEngine --> Engine: Действие: УВЕЛИЧИТЬ_ОТОПЛЕНИЕ
+        deactivate RuleEngine
+        
+        Engine -> Controller: CalculateControlSignal(currentTemp, targetTemp)
+        activate Controller
+        Controller --> Engine: {power: 80%, duration: 300s}
+        deactivate Controller
+        
+        Engine -> CommandHandler: ExecuteHeatingCommand(deviceID, power)
+        activate CommandHandler
+        
+        CommandHandler -> DeviceClient: GetHeatingDevice(location)
+        activate DeviceClient
+        DeviceClient -> DeviceService: GET /api/v1/devices?type=heating&location=Гостиная
+        activate DeviceService
+        DeviceService --> DeviceClient: Данные устройства
+        deactivate DeviceService
+        DeviceClient --> CommandHandler: Информация об устройстве
+        deactivate DeviceClient
+        
+        CommandHandler -> DeviceClient: SendCommand(deviceID, {power: 80%})
+        activate DeviceClient
+        DeviceClient -> DeviceService: POST /api/v1/devices/{id}/command
+        activate DeviceService
+        DeviceService --> DeviceClient: Команда отправлена
+        deactivate DeviceService
+        DeviceClient --> CommandHandler: Успешно
+        deactivate DeviceClient
+        
+        CommandHandler -> DB: LogCommand(command)
+        activate DB
+        DB --> CommandHandler: Записано
+        deactivate DB
+        
+        CommandHandler -> EventPublisher: Publish(HeatingCommandExecuted)
+        activate EventPublisher
+        EventPublisher -> Broker: Опубликовать событие
+        deactivate EventPublisher
+        
+        CommandHandler --> Engine: Команда выполнена
+        deactivate CommandHandler
+        
+    else Температура на целевом уровне
+        RuleEngine --> Engine: Действие: ПОДДЕРЖИВАТЬ
+        deactivate RuleEngine
+        note right: Действия не требуются
+        
+    else Температура выше целевой
+        RuleEngine --> Engine: Действие: УМЕНЬШИТЬ_ОТОПЛЕНИЕ
+        deactivate RuleEngine
+        
+        Engine -> CommandHandler: ExecuteHeatingCommand(deviceID, 0)
+        activate CommandHandler
+        CommandHandler -> DeviceClient: SendCommand(deviceID, {power: 0%})
+        activate DeviceClient
+        DeviceClient -> DeviceService: POST /api/v1/devices/{id}/command
+        activate DeviceService
+        DeviceService --> DeviceClient: Команда отправлена
+        deactivate DeviceService
+        DeviceClient --> CommandHandler: Успешно
+        deactivate DeviceClient
+        
+        CommandHandler -> EventPublisher: Publish(HeatingCommandExecuted)
+        activate EventPublisher
+        EventPublisher -> Broker: Опубликовать событие
+        deactivate EventPublisher
+        
+        CommandHandler --> Engine: Команда выполнена
+        deactivate CommandHandler
+    end
+end
+
+@enduml

@@ -1,0 +1,326 @@
+@startuml ER_Diagram_Complete
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define primary_key(x) <b><u>x</u></b>
+!define foreign_key(x) <i>x</i>
+!define unique(x) <color:green>x</color>
+
+title ER-диаграмма системы "Умный дом" (Database per Service)
+
+package "Общие сущности (Shared)" {
+    entity User {
+        primary_key(id): BIGSERIAL
+        --
+        email: VARCHAR(255) unique
+        password_hash: VARCHAR(255)
+        first_name: VARCHAR(100)
+        last_name: VARCHAR(100)
+        phone: VARCHAR(20)
+        role: VARCHAR(50)
+        is_active: BOOLEAN
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity House {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(owner_id): BIGINT
+        name: VARCHAR(255)
+        address: TEXT
+        city: VARCHAR(100)
+        country: VARCHAR(100)
+        postal_code: VARCHAR(20)
+        timezone: VARCHAR(50)
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity UserHouseAccess {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(user_id): BIGINT
+        foreign_key(house_id): BIGINT
+        access_level: VARCHAR(50)
+        granted_at: TIMESTAMP
+    }
+}
+
+package "Device Management Service DB" {
+    entity Device {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(house_id): BIGINT
+        foreign_key(device_type_id): BIGINT
+        name: VARCHAR(255)
+        serial_number: VARCHAR(100) unique
+        manufacturer: VARCHAR(100)
+        model: VARCHAR(100)
+        firmware_version: VARCHAR(50)
+        location: VARCHAR(255)
+        status: VARCHAR(50)
+        is_online: BOOLEAN
+        last_seen: TIMESTAMP
+        metadata: JSONB
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity DeviceType {
+        primary_key(id): BIGSERIAL
+        --
+        name: VARCHAR(100) unique
+        category: VARCHAR(50)
+        description: TEXT
+        capabilities: JSONB
+        protocol: VARCHAR(50)
+        icon: VARCHAR(255)
+        created_at: TIMESTAMP
+    }
+    
+    entity DeviceConfiguration {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(device_id): BIGINT
+        config_key: VARCHAR(100)
+        config_value: TEXT
+        data_type: VARCHAR(50)
+        is_encrypted: BOOLEAN
+        updated_at: TIMESTAMP
+    }
+    
+    entity DeviceCommand {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(device_id): BIGINT
+        foreign_key(user_id): BIGINT
+        command_type: VARCHAR(100)
+        parameters: JSONB
+        status: VARCHAR(50)
+        result: TEXT
+        executed_at: TIMESTAMP
+        created_at: TIMESTAMP
+    }
+}
+
+package "Telemetry Service DB (TimescaleDB)" {
+    entity TelemetryData {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(device_id): BIGINT
+        sensor_type: VARCHAR(50)
+        value: DOUBLE PRECISION
+        unit: VARCHAR(20)
+        quality: INTEGER
+        timestamp: TIMESTAMP
+        metadata: JSONB
+    }
+    
+    entity TelemetryAggregation {
+        <b><u>device_id</u></b>: BIGINT
+        <b><u>sensor_type</u></b>: VARCHAR(50)
+        <b><u>time_bucket</u></b>: TIMESTAMP
+        --
+        avg_value: DOUBLE PRECISION
+        min_value: DOUBLE PRECISION
+        max_value: DOUBLE PRECISION
+        count: INTEGER
+        --
+        Составной первичный ключ: (device_id, sensor_type, time_bucket)
+    }
+    
+    entity Alert {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(device_id): BIGINT
+        alert_type: VARCHAR(100)
+        severity: VARCHAR(50)
+        message: TEXT
+        threshold_value: DOUBLE PRECISION
+        actual_value: DOUBLE PRECISION
+        is_resolved: BOOLEAN
+        resolved_at: TIMESTAMP
+        created_at: TIMESTAMP
+    }
+    
+    entity AlertRule {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(device_id): BIGINT
+        foreign_key(user_id): BIGINT
+        rule_name: VARCHAR(255)
+        sensor_type: VARCHAR(50)
+        condition: VARCHAR(50)
+        threshold: DOUBLE PRECISION
+        severity: VARCHAR(50)
+        is_active: BOOLEAN
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+}
+
+package "Heating Control Service DB" {
+    entity HeatingSystem {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(house_id): BIGINT
+        foreign_key(device_id): BIGINT
+        name: VARCHAR(255)
+        system_type: VARCHAR(50)
+        max_power: INTEGER
+        current_power: INTEGER
+        target_temperature: DOUBLE PRECISION
+        current_temperature: DOUBLE PRECISION
+        mode: VARCHAR(50)
+        is_active: BOOLEAN
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity HeatingSchedule {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(heating_system_id): BIGINT
+        name: VARCHAR(255)
+        day_of_week: INTEGER
+        start_time: TIME
+        end_time: TIME
+        target_temperature: DOUBLE PRECISION
+        is_active: BOOLEAN
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity AutomationRule {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(heating_system_id): BIGINT
+        foreign_key(user_id): BIGINT
+        rule_name: VARCHAR(255)
+        rule_type: VARCHAR(50)
+        conditions: JSONB
+        actions: JSONB
+        priority: INTEGER
+        is_active: BOOLEAN
+        created_at: TIMESTAMP
+        updated_at: TIMESTAMP
+    }
+    
+    entity HeatingHistory {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(heating_system_id): BIGINT
+        action: VARCHAR(100)
+        previous_state: JSONB
+        new_state: JSONB
+        triggered_by: VARCHAR(50)
+        timestamp: TIMESTAMP
+    }
+}
+
+package "Notification Service DB" {
+    entity Notification {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(user_id): BIGINT
+        notification_type: VARCHAR(50)
+        channel: VARCHAR(50)
+        subject: VARCHAR(255)
+        message: TEXT
+        priority: VARCHAR(50)
+        status: VARCHAR(50)
+        sent_at: TIMESTAMP
+        read_at: TIMESTAMP
+        created_at: TIMESTAMP
+    }
+    
+    entity NotificationPreference {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(user_id): BIGINT
+        notification_type: VARCHAR(50)
+        channel: VARCHAR(50)
+        is_enabled: BOOLEAN
+        quiet_hours_start: TIME
+        quiet_hours_end: TIME
+        updated_at: TIMESTAMP
+    }
+}
+
+package "Analytics Service DB" {
+    entity EnergyConsumption {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(house_id): BIGINT
+        foreign_key(device_id): BIGINT
+        period_start: TIMESTAMP
+        period_end: TIMESTAMP
+        consumption_kwh: DOUBLE PRECISION
+        cost: DECIMAL(10,2)
+        currency: VARCHAR(10)
+        created_at: TIMESTAMP
+    }
+    
+    entity Report {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(user_id): BIGINT
+        foreign_key(house_id): BIGINT
+        report_type: VARCHAR(50)
+        period_start: TIMESTAMP
+        period_end: TIMESTAMP
+        data: JSONB
+        generated_at: TIMESTAMP
+    }
+    
+    entity Prediction {
+        primary_key(id): BIGSERIAL
+        --
+        foreign_key(house_id): BIGINT
+        prediction_type: VARCHAR(50)
+        target_date: DATE
+        predicted_value: DOUBLE PRECISION
+        confidence: DOUBLE PRECISION
+        model_version: VARCHAR(50)
+        created_at: TIMESTAMP
+    }
+}
+
+' Relationships - Shared entities
+User ||--o{ House : "owns"
+User ||--o{ UserHouseAccess : "has access"
+House ||--o{ UserHouseAccess : "grants access"
+
+' Relationships - Device Management
+House ||--o{ Device : "contains"
+DeviceType ||--o{ Device : "categorizes"
+Device ||--o{ DeviceConfiguration : "has config"
+Device ||--o{ DeviceCommand : "receives commands"
+User ||--o{ DeviceCommand : "sends commands"
+
+' Relationships - Telemetry
+Device ||--o{ TelemetryData : "generates"
+Device ||--o{ TelemetryAggregation : "aggregated from"
+Device ||--o{ Alert : "triggers"
+Device ||--o{ AlertRule : "monitored by"
+User ||--o{ AlertRule : "creates"
+
+' Relationships - Heating Control
+House ||--o{ HeatingSystem : "has"
+Device ||--o| HeatingSystem : "controls"
+HeatingSystem ||--o{ HeatingSchedule : "follows"
+HeatingSystem ||--o{ AutomationRule : "automated by"
+HeatingSystem ||--o{ HeatingHistory : "logs"
+User ||--o{ AutomationRule : "creates"
+
+' Relationships - Notifications
+User ||--o{ Notification : "receives"
+User ||--o{ NotificationPreference : "configures"
+
+' Relationships - Analytics
+House ||--o{ EnergyConsumption : "consumes"
+Device ||--o{ EnergyConsumption : "measured for"
+User ||--o{ Report : "requests"
+House ||--o{ Report : "analyzed"
+House ||--o{ Prediction : "predicted for"
+
+@enduml

@@ -1,0 +1,62 @@
+@startuml C4_Component_DeviceService
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов Device Management Service (C4 Model - Component Level)
+
+Container(apiGateway, "API Gateway", "Kong/NGINX", "Маршрутизация запросов")
+
+ContainerDb(deviceDb, "Device Database", "PostgreSQL", "Хранение данных об устройствах")
+
+ContainerQueue(messageBroker, "Message Broker", "RabbitMQ", "Передача событий")
+
+System_Ext(iotDevices, "IoT Устройства", "Физические устройства")
+
+Container_Boundary(deviceService, "Device Management Service") {
+    Component(deviceAPI, "Device API Controller", "Go/Gin", "REST API endpoints для управления устройствами")
+    
+    Component(deviceCommandHandler, "Device Command Handler", "Go", "Обработка команд создания, обновления, удаления устройств")
+    
+    Component(deviceStateManager, "Device State Manager", "Go", "Управление состоянием устройств (активно/неактивно)")
+    
+    Component(deviceRegistry, "Device Registry", "Go", "Регистрация и валидация новых устройств")
+    
+    Component(deviceRepository, "Device Repository", "Go", "Слой доступа к данным устройств")
+    
+    Component(eventPublisher, "Event Publisher", "Go", "Публикация событий об изменениях устройств")
+    
+    Component(iotConnector, "IoT Device Connector", "Go", "Взаимодействие с физическими устройствами")
+    
+    Component(deviceValidator, "Device Validator", "Go", "Валидация данных устройств")
+}
+
+' External interactions
+Rel(apiGateway, deviceAPI, "HTTP-запросы", "REST/JSON")
+Rel(deviceAPI, deviceCommandHandler, "Делегирует команды")
+Rel(deviceAPI, deviceStateManager, "Запрашивает/обновляет состояние")
+Rel(deviceAPI, deviceRegistry, "Регистрирует новые устройства")
+
+' Internal component interactions
+Rel(deviceCommandHandler, deviceValidator, "Валидирует данные")
+Rel(deviceCommandHandler, deviceRepository, "Сохраняет изменения")
+Rel(deviceCommandHandler, eventPublisher, "Публикует события")
+
+Rel(deviceStateManager, deviceRepository, "Читает/обновляет состояние")
+Rel(deviceStateManager, iotConnector, "Отправляет команды устройствам")
+Rel(deviceStateManager, eventPublisher, "Публикует события изменения состояния")
+
+Rel(deviceRegistry, deviceValidator, "Валидирует новые устройства")
+Rel(deviceRegistry, deviceRepository, "Сохраняет новые устройства")
+Rel(deviceRegistry, eventPublisher, "Публикует события регистрации")
+
+' Database interactions
+Rel(deviceRepository, deviceDb, "SQL-запросы", "PostgreSQL")
+
+' Message broker interactions
+Rel(eventPublisher, messageBroker, "Публикует события", "AMQP")
+
+' IoT interactions
+Rel(iotConnector, iotDevices, "MQTT/CoAP команды", "MQTT/CoAP")
+
+@enduml

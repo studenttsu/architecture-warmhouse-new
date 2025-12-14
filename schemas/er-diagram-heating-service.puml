@@ -1,0 +1,228 @@
+@startuml ER_Diagram_HeatingService
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define primary_key(x) <b><u>x</u></b>
+!define foreign_key(x) <i>x</i>
+
+title ER-диаграмма Heating Control Service
+
+entity House {
+    primary_key(id): BIGSERIAL
+    --
+    name: VARCHAR(255)
+    timezone: VARCHAR(50)
+    --
+    Ссылка на House Service
+}
+
+entity Device {
+    primary_key(id): BIGSERIAL
+    --
+    name: VARCHAR(255)
+    device_type: VARCHAR(50)
+    --
+    Ссылка на Device Service
+}
+
+entity User {
+    primary_key(id): BIGSERIAL
+    --
+    email: VARCHAR(255)
+    --
+    Ссылка на User Service
+}
+
+entity HeatingSystem {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(house_id): BIGINT
+    foreign_key(device_id): BIGINT
+    name: VARCHAR(255)
+    system_type: VARCHAR(50)
+    max_power: INTEGER
+    current_power: INTEGER
+    target_temperature: DOUBLE PRECISION
+    current_temperature: DOUBLE PRECISION
+    mode: VARCHAR(50)
+    is_active: BOOLEAN
+    pid_kp: DOUBLE PRECISION
+    pid_ki: DOUBLE PRECISION
+    pid_kd: DOUBLE PRECISION
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    Типы систем:
+    - electric
+    - gas
+    - heat_pump
+    - hybrid
+    
+    Режимы:
+    - manual
+    - auto
+    - schedule
+    - eco
+}
+
+entity HeatingZone {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    zone_name: VARCHAR(255)
+    location: VARCHAR(255)
+    target_temperature: DOUBLE PRECISION
+    current_temperature: DOUBLE PRECISION
+    is_active: BOOLEAN
+    priority: INTEGER
+    --
+    Зоны отопления в доме
+}
+
+entity HeatingSchedule {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    foreign_key(heating_zone_id): BIGINT
+    name: VARCHAR(255)
+    day_of_week: INTEGER
+    start_time: TIME
+    end_time: TIME
+    target_temperature: DOUBLE PRECISION
+    is_active: BOOLEAN
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    day_of_week: 0-6 (Пн-Вс)
+}
+
+entity AutomationRule {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    foreign_key(user_id): BIGINT
+    rule_name: VARCHAR(255)
+    rule_type: VARCHAR(50)
+    conditions: JSONB
+    actions: JSONB
+    priority: INTEGER
+    is_active: BOOLEAN
+    last_triggered: TIMESTAMP
+    trigger_count: INTEGER
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    Типы правил:
+    - temperature_based
+    - time_based
+    - presence_based
+    - weather_based
+}
+
+entity HeatingHistory {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    action: VARCHAR(100)
+    previous_state: JSONB
+    new_state: JSONB
+    triggered_by: VARCHAR(50)
+    user_id: BIGINT
+    automation_rule_id: BIGINT
+    timestamp: TIMESTAMP
+    --
+    Действия:
+    - power_changed
+    - temperature_set
+    - mode_changed
+    - system_activated
+    - system_deactivated
+}
+
+entity TemperatureSetpoint {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    foreign_key(heating_zone_id): BIGINT
+    setpoint_type: VARCHAR(50)
+    temperature: DOUBLE PRECISION
+    valid_from: TIMESTAMP
+    valid_until: TIMESTAMP
+    created_at: TIMESTAMP
+    --
+    Типы уставок:
+    - comfort
+    - eco
+    - away
+    - sleep
+}
+
+entity EnergyOptimization {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(heating_system_id): BIGINT
+    optimization_type: VARCHAR(50)
+    parameters: JSONB
+    estimated_savings_percent: DOUBLE PRECISION
+    is_active: BOOLEAN
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    Типы оптимизации:
+    - preheating
+    - adaptive_learning
+    - weather_forecast
+    - occupancy_based
+}
+
+' Relationships
+House ||--o{ HeatingSystem : "has"
+Device ||--o| HeatingSystem : "controls"
+HeatingSystem ||--o{ HeatingZone : "divided into"
+HeatingSystem ||--o{ HeatingSchedule : "follows"
+HeatingZone ||--o{ HeatingSchedule : "scheduled"
+HeatingSystem ||--o{ AutomationRule : "automated by"
+HeatingSystem ||--o{ HeatingHistory : "logs"
+HeatingSystem ||--o{ TemperatureSetpoint : "configured with"
+HeatingSystem ||--o{ EnergyOptimization : "optimized by"
+User ||--o{ AutomationRule : "creates"
+
+note right of HeatingSystem
+  Центральная сущность для управления
+  системой отопления.
+  
+  PID-коэффициенты используются для
+  точного регулирования температуры.
+  
+  Поддерживает несколько режимов работы
+  и интеграцию с различными типами
+  отопительных систем.
+end note
+
+note right of AutomationRule
+  Гибкая система правил автоматизации.
+  
+  Conditions (JSONB):
+  {
+    "temperature": {"<": 18},
+    "time": {"between": ["22:00", "06:00"]},
+    "presence": false
+  }
+  
+  Actions (JSONB):
+  {
+    "set_temperature": 16,
+    "set_mode": "eco"
+  }
+end note
+
+note right of EnergyOptimization
+  Алгоритмы оптимизации энергопотребления:
+  
+  - Предварительный прогрев с учётом
+    инерции системы
+  - Адаптивное обучение на основе
+    истории использования
+  - Интеграция с прогнозом погоды
+  - Определение присутствия людей
+end note
+
+@enduml

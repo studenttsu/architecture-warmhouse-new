@@ -1,0 +1,137 @@
+@startuml DeviceDomainModel
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Диаграмма классов Device Domain Model (C4 Model - Code Level)
+
+package "Domain Layer" {
+    class Device {
+        +ID: int
+        +Name: string
+        +Type: DeviceType
+        +Location: string
+        +Status: DeviceStatus
+        +Metadata: map[string]string
+        +CreatedAt: time.Time
+        +UpdatedAt: time.Time
+        --
+        +Activate(): error
+        +Deactivate(): error
+        +UpdateMetadata(key, value string): error
+        +IsActive(): bool
+        +Validate(): error
+    }
+    
+    enum DeviceType {
+        TEMPERATURE_SENSOR
+        HEATING_SYSTEM
+        LIGHT
+        CAMERA
+        DOOR_LOCK
+    }
+    
+    enum DeviceStatus {
+        ACTIVE
+        INACTIVE
+        ERROR
+        MAINTENANCE
+    }
+    
+    class DeviceEvent {
+        +EventID: string
+        +DeviceID: int
+        +EventType: EventType
+        +Payload: interface{}
+        +Timestamp: time.Time
+        --
+        +ToJSON(): []byte
+    }
+    
+    enum EventType {
+        DEVICE_REGISTERED
+        DEVICE_ACTIVATED
+        DEVICE_DEACTIVATED
+        DEVICE_UPDATED
+        DEVICE_DELETED
+        DEVICE_ERROR
+    }
+}
+
+package "Repository Layer" {
+    interface DeviceRepository {
+        +Create(device Device): (Device, error)
+        +GetByID(id int): (Device, error)
+        +GetAll(): ([]Device, error)
+        +Update(device Device): (Device, error)
+        +Delete(id int): error
+        +GetByType(deviceType DeviceType): ([]Device, error)
+        +GetByStatus(status DeviceStatus): ([]Device, error)
+    }
+    
+    class PostgresDeviceRepository {
+        -db: *sql.DB
+        --
+        +Create(device Device): (Device, error)
+        +GetByID(id int): (Device, error)
+        +GetAll(): ([]Device, error)
+        +Update(device Device): (Device, error)
+        +Delete(id int): error
+        +GetByType(deviceType DeviceType): ([]Device, error)
+        +GetByStatus(status DeviceStatus): ([]Device, error)
+    }
+}
+
+package "Service Layer" {
+    class DeviceService {
+        -repository: DeviceRepository
+        -eventPublisher: EventPublisher
+        -validator: DeviceValidator
+        --
+        +RegisterDevice(device Device): (Device, error)
+        +ActivateDevice(id int): error
+        +DeactivateDevice(id int): error
+        +UpdateDevice(id int, updates Device): (Device, error)
+        +DeleteDevice(id int): error
+        +GetDevice(id int): (Device, error)
+        +ListDevices(): ([]Device, error)
+    }
+    
+    interface EventPublisher {
+        +Publish(event DeviceEvent): error
+    }
+    
+    class RabbitMQEventPublisher {
+        -connection: *amqp.Connection
+        -channel: *amqp.Channel
+        -exchangeName: string
+        --
+        +Publish(event DeviceEvent): error
+        +Close(): error
+    }
+    
+    interface DeviceValidator {
+        +ValidateDevice(device Device): error
+        +ValidateDeviceType(deviceType DeviceType): error
+    }
+    
+    class DefaultDeviceValidator {
+        --
+        +ValidateDevice(device Device): error
+        +ValidateDeviceType(deviceType DeviceType): error
+    }
+}
+
+' Relationships
+Device "1" *-- "1" DeviceType
+Device "1" *-- "1" DeviceStatus
+DeviceEvent "1" *-- "1" EventType
+DeviceEvent "1" --> "1" Device : references
+
+PostgresDeviceRepository ..|> DeviceRepository
+RabbitMQEventPublisher ..|> EventPublisher
+DefaultDeviceValidator ..|> DeviceValidator
+
+DeviceService "1" --> "1" DeviceRepository : uses
+DeviceService "1" --> "1" EventPublisher : uses
+DeviceService "1" --> "1" DeviceValidator : uses
+
+@enduml

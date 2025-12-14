@@ -1,0 +1,130 @@
+@startuml
+!theme plain
+
+title Sequence Diagram: Сбор и обработка телеметрических данных (C4 Model - Code Level)
+
+participant "Data Collector" as Collector
+participant "External API Client" as APIClient
+participant "Temperature API" as ExtAPI
+participant "Data Validator" as Validator
+participant "Data Aggregator" as Aggregator
+participant "Alert Engine" as AlertEngine
+participant "Time Series Writer" as Writer
+participant "Event Publisher" as Publisher
+participant "Message Broker" as Broker
+database "TimescaleDB" as DB
+
+== Периодический сбор данных ==
+loop Every 10 seconds
+    Collector -> APIClient: FetchTemperatureData(sensorIDs)
+    activate APIClient
+    
+    loop For each sensor
+        APIClient -> ExtAPI: GET /temperature/{sensorID}
+        activate ExtAPI
+        ExtAPI --> APIClient: {value: 21.5, unit: "C", timestamp: ...}
+        deactivate ExtAPI
+    end
+    
+    APIClient --> Collector: []TemperatureReading
+    deactivate APIClient
+    
+    Collector -> Validator: ValidateReadings(readings)
+    activate Validator
+    
+    loop For each reading
+        alt Valid reading
+            Validator -> Validator: CheckRange(value)
+            Validator -> Validator: CheckTimestamp(timestamp)
+            note right: Value in range: -50 to 100°C\\nTimestamp not in future
+        else Invalid reading
+            Validator --> Collector: ValidationError
+            note right: Log error and skip
+        end
+    end
+    
+    Validator --> Collector: ValidatedReadings
+    deactivate Validator
+    
+    Collector -> Aggregator: ProcessReadings(validatedReadings)
+    activate Aggregator
+    
+    Aggregator -> Aggregator: CalculateStatistics()
+    note right: Calculate:\\n- Average\\n- Min/Max\\n- Rate of change
+    
+    group Parallel processing
+        Aggregator -> Writer: WriteTimeSeries(readings)
+        activate Writer
+        
+        Writer -> DB: INSERT INTO temperature_readings\\n(sensor_id, value, timestamp)
+        activate DB
+        DB --> Writer: Success
+        deactivate DB
+        
+        Writer --> Aggregator: Written
+        deactivate Writer
+        
+        Aggregator -> AlertEngine: CheckThresholds(readings)
+        activate AlertEngine
+        
+        loop For each reading
+            AlertEngine -> AlertEngine: CheckUpperThreshold(value)
+            AlertEngine -> AlertEngine: CheckLowerThreshold(value)
+            
+            alt Threshold exceeded
+                AlertEngine -> Publisher: PublishAlert(alert)
+                activate Publisher
+                
+                Publisher -> Broker: Publish(TelemetryAlert)
+                activate Broker
+                Broker --> Publisher: Published
+                deactivate Broker
+                
+                Publisher --> AlertEngine: Alert published
+                deactivate Publisher
+                
+                note right: Alert contains:\\n- Sensor ID\\n- Current value\\n- Threshold\\n- Severity
+            else Within threshold
+                note right: No action needed
+            end
+        end
+        
+        AlertEngine --> Aggregator: Alerts processed
+        deactivate AlertEngine
+    end
+    
+    Aggregator -> Publisher: PublishDataEvent(readings)
+    activate Publisher
+    
+    Publisher -> Broker: Publish(TelemetryDataCollected)
+    activate Broker
+    Broker --> Publisher: Published
+    deactivate Broker
+    
+    Publisher --> Aggregator: Event published
+    deactivate Publisher
+    
+    Aggregator --> Collector: Processing complete
+    deactivate Aggregator
+end
+
+== Запрос исторических данных ==
+participant "Query Engine" as QueryEngine
+participant "Telemetry API" as API
+
+API -> QueryEngine: GetHistoricalData(sensorID, timeRange)
+activate QueryEngine
+
+QueryEngine -> DB: SELECT * FROM temperature_readings\\nWHERE sensor_id = $1\\nAND timestamp BETWEEN $2 AND $3\\nORDER BY timestamp
+activate DB
+
+DB --> QueryEngine: ResultSet
+deactivate DB
+
+QueryEngine -> QueryEngine: AggregateByInterval()
+note right: Aggregate data by:\\n- 1 minute\\n- 5 minutes\\n- 1 hour\\ndepending on time range
+
+QueryEngine --> API: AggregatedData
+deactivate QueryEngine
+
+@enduml
