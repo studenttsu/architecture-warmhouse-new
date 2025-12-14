@@ -1,0 +1,636 @@
+asyncapi: 2.6.0
+info:
+  title: Smart Home Events API
+  version: 1.0.0
+  description: |
+    AsyncAPI спецификация для асинхронного событийного взаимодействия между микросервисами системы "Умный дом".
+    
+    Используется RabbitMQ в качестве message broker для обмена событиями между сервисами.
+    
+    События публикуются в различные exchange'ы и маршрутизируются по routing keys.
+  contact:
+    name: Smart Home API Support
+    email: api@smarthome.com
+
+servers:
+  development:
+    url: localhost:5672
+    protocol: amqp
+    description: Development RabbitMQ server
+  production:
+    url: rabbitmq.smarthome.com:5672
+    protocol: amqp
+    description: Production RabbitMQ server
+    security:
+      - user-password: []
+
+defaultContentType: application/json
+
+channels:
+  device.events:
+    description: Канал для событий устройств
+    publish:
+      summary: Публикация событий устройств
+      operationId: publishDeviceEvent
+      message:
+        oneOf:
+          - $ref: '#/components/messages/DeviceRegistered'
+          - $ref: '#/components/messages/DeviceActivated'
+          - $ref: '#/components/messages/DeviceDeactivated'
+          - $ref: '#/components/messages/DeviceError'
+          - $ref: '#/components/messages/DeviceCommandExecuted'
+    subscribe:
+      summary: Подписка на события устройств
+      operationId: subscribeDeviceEvents
+      message:
+        oneOf:
+          - $ref: '#/components/messages/DeviceRegistered'
+          - $ref: '#/components/messages/DeviceActivated'
+          - $ref: '#/components/messages/DeviceDeactivated'
+          - $ref: '#/components/messages/DeviceError'
+          - $ref: '#/components/messages/DeviceCommandExecuted'
+
+  telemetry.events:
+    description: Канал для телеметрических событий
+    publish:
+      summary: Публикация телеметрических событий
+      operationId: publishTelemetryEvent
+      message:
+        oneOf:
+          - $ref: '#/components/messages/TelemetryDataCollected'
+          - $ref: '#/components/messages/TelemetryAlert'
+          - $ref: '#/components/messages/AlertRuleTriggered'
+    subscribe:
+      summary: Подписка на телеметрические события
+      operationId: subscribeTelemetryEvents
+      message:
+        oneOf:
+          - $ref: '#/components/messages/TelemetryDataCollected'
+          - $ref: '#/components/messages/TelemetryAlert'
+          - $ref: '#/components/messages/AlertRuleTriggered'
+
+  heating.events:
+    description: Канал для событий отопления
+    publish:
+      summary: Публикация событий отопления
+      operationId: publishHeatingEvent
+      message:
+        oneOf:
+          - $ref: '#/components/messages/HeatingCommandExecuted'
+          - $ref: '#/components/messages/AutomationTriggered'
+          - $ref: '#/components/messages/TemperatureTargetReached'
+          - $ref: '#/components/messages/ScheduleActivated'
+    subscribe:
+      summary: Подписка на события отопления
+      operationId: subscribeHeatingEvents
+      message:
+        oneOf:
+          - $ref: '#/components/messages/HeatingCommandExecuted'
+          - $ref: '#/components/messages/AutomationTriggered'
+          - $ref: '#/components/messages/TemperatureTargetReached'
+          - $ref: '#/components/messages/ScheduleActivated'
+
+  notification.requests:
+    description: Канал для запросов на отправку уведомлений
+    subscribe:
+      summary: Подписка на запросы уведомлений
+      operationId: subscribeNotificationRequests
+      message:
+        $ref: '#/components/messages/NotificationRequest'
+
+components:
+  messages:
+    DeviceRegistered:
+      name: DeviceRegistered
+      title: Устройство зарегистрировано
+      summary: Событие регистрации нового устройства в системе
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeviceRegisteredPayload'
+      examples:
+        - name: Temperature sensor registered
+          summary: Регистрация датчика температуры
+          payload:
+            event_id: "evt_001"
+            event_type: "device.registered"
+            timestamp: "2024-12-14T12:00:00Z"
+            data:
+              device_id: 1
+              device_type: "temperature_sensor"
+              house_id: 1
+              name: "Living Room Sensor"
+              serial_number: "SN-TEMP-001"
+
+    DeviceActivated:
+      name: DeviceActivated
+      title: Устройство активировано
+      summary: Событие активации устройства
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeviceActivatedPayload'
+      examples:
+        - payload:
+            event_id: "evt_002"
+            event_type: "device.activated"
+            timestamp: "2024-12-14T12:05:00Z"
+            data:
+              device_id: 1
+              previous_status: "inactive"
+              new_status: "active"
+
+    DeviceDeactivated:
+      name: DeviceDeactivated
+      title: Устройство деактивировано
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeviceDeactivatedPayload'
+
+    DeviceError:
+      name: DeviceError
+      title: Ошибка устройства
+      summary: Событие возникновения ошибки на устройстве
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeviceErrorPayload'
+      examples:
+        - payload:
+            event_id: "evt_003"
+            event_type: "device.error"
+            timestamp: "2024-12-14T12:10:00Z"
+            data:
+              device_id: 1
+              error_code: "SENSOR_MALFUNCTION"
+              error_message: "Temperature sensor not responding"
+              severity: "critical"
+
+    DeviceCommandExecuted:
+      name: DeviceCommandExecuted
+      title: Команда устройству выполнена
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeviceCommandExecutedPayload'
+      examples:
+        - payload:
+            event_id: "evt_004"
+            event_type: "device.command_executed"
+            timestamp: "2024-12-14T12:15:00Z"
+            data:
+              device_id: 10
+              command_id: 123
+              command_type: "turn_on"
+              status: "completed"
+              execution_time_ms: 250
+
+    TelemetryDataCollected:
+      name: TelemetryDataCollected
+      title: Телеметрические данные собраны
+      summary: Событие сбора новых телеметрических данных
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TelemetryDataCollectedPayload'
+      examples:
+        - payload:
+            event_id: "evt_005"
+            event_type: "telemetry.data_collected"
+            timestamp: "2024-12-14T12:20:00Z"
+            data:
+              device_id: 1
+              sensor_type: "temperature"
+              value: 22.5
+              unit: "celsius"
+              quality: 100
+              readings_count: 1
+
+    TelemetryAlert:
+      name: TelemetryAlert
+      title: Телеметрический алерт
+      summary: Событие генерации алерта на основе телеметрии
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TelemetryAlertPayload'
+      examples:
+        - payload:
+            event_id: "evt_006"
+            event_type: "telemetry.alert"
+            timestamp: "2024-12-14T12:25:00Z"
+            data:
+              alert_id: 1
+              device_id: 1
+              alert_rule_id: 1
+              severity: "warning"
+              message: "Temperature exceeded threshold"
+              threshold_value: 25.0
+              actual_value: 26.3
+
+    AlertRuleTriggered:
+      name: AlertRuleTriggered
+      title: Правило алерта сработало
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AlertRuleTriggeredPayload'
+
+    HeatingCommandExecuted:
+      name: HeatingCommandExecuted
+      title: Команда отопления выполнена
+      summary: Событие выполнения команды управления отоплением
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/HeatingCommandExecutedPayload'
+      examples:
+        - payload:
+            event_id: "evt_007"
+            event_type: "heating.command_executed"
+            timestamp: "2024-12-14T12:30:00Z"
+            data:
+              heating_system_id: 1
+              command_type: "set_temperature"
+              previous_temperature: 20.0
+              new_temperature: 22.0
+              triggered_by: "user"
+              user_id: 100
+
+    AutomationTriggered:
+      name: AutomationTriggered
+      title: Автоматизация сработала
+      summary: Событие срабатывания правила автоматизации
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AutomationTriggeredPayload'
+      examples:
+        - payload:
+            event_id: "evt_008"
+            event_type: "heating.automation_triggered"
+            timestamp: "2024-12-14T12:35:00Z"
+            data:
+              automation_rule_id: 1
+              heating_system_id: 1
+              rule_name: "Night Temperature Reduction"
+              conditions_met:
+                time: "22:00"
+              actions_executed:
+                - set_temperature: 18
+                - set_mode: "eco"
+
+    TemperatureTargetReached:
+      name: TemperatureTargetReached
+      title: Целевая температура достигнута
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TemperatureTargetReachedPayload'
+      examples:
+        - payload:
+            event_id: "evt_009"
+            event_type: "heating.target_reached"
+            timestamp: "2024-12-14T12:40:00Z"
+            data:
+              heating_system_id: 1
+              target_temperature: 22.0
+              current_temperature: 22.1
+              time_to_reach_seconds: 1800
+
+    ScheduleActivated:
+      name: ScheduleActivated
+      title: Расписание активировано
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ScheduleActivatedPayload'
+      examples:
+        - payload:
+            event_id: "evt_010"
+            event_type: "heating.schedule_activated"
+            timestamp: "2024-12-14T06:00:00Z"
+            data:
+              schedule_id: 1
+              heating_system_id: 1
+              schedule_name: "Morning Warmup"
+              target_temperature: 22.0
+
+    NotificationRequest:
+      name: NotificationRequest
+      title: Запрос на отправку уведомления
+      summary: Запрос на отправку уведомления пользователю
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/NotificationRequestPayload'
+      examples:
+        - payload:
+            event_id: "evt_011"
+            event_type: "notification.request"
+            timestamp: "2024-12-14T12:45:00Z"
+            data:
+              user_id: 100
+              notification_type: "alert"
+              channel: "email"
+              subject: "Temperature Alert"
+              message: "Temperature in Living Room exceeded 25°C"
+              priority: "high"
+              metadata:
+                device_id: 1
+                alert_id: 1
+
+  schemas:
+    BaseEvent:
+      type: object
+      required:
+        - event_id
+        - event_type
+        - timestamp
+        - data
+      properties:
+        event_id:
+          type: string
+          description: Уникальный идентификатор события
+        event_type:
+          type: string
+          description: Тип события
+        timestamp:
+          type: string
+          format: date-time
+          description: Время возникновения события
+        correlation_id:
+          type: string
+          description: ID для корреляции связанных событий
+        data:
+          type: object
+          description: Данные события
+
+    DeviceRegisteredPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                device_type:
+                  type: string
+                house_id:
+                  type: integer
+                  format: int64
+                name:
+                  type: string
+                serial_number:
+                  type: string
+
+    DeviceActivatedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                previous_status:
+                  type: string
+                new_status:
+                  type: string
+
+    DeviceDeactivatedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                reason:
+                  type: string
+
+    DeviceErrorPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                error_code:
+                  type: string
+                error_message:
+                  type: string
+                severity:
+                  type: string
+                  enum: [critical, warning, info]
+
+    DeviceCommandExecutedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                command_id:
+                  type: integer
+                  format: int64
+                command_type:
+                  type: string
+                status:
+                  type: string
+                  enum: [completed, failed]
+                execution_time_ms:
+                  type: integer
+
+    TelemetryDataCollectedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                device_id:
+                  type: integer
+                  format: int64
+                sensor_type:
+                  type: string
+                value:
+                  type: number
+                  format: double
+                unit:
+                  type: string
+                quality:
+                  type: integer
+                readings_count:
+                  type: integer
+
+    TelemetryAlertPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                alert_id:
+                  type: integer
+                  format: int64
+                device_id:
+                  type: integer
+                  format: int64
+                alert_rule_id:
+                  type: integer
+                  format: int64
+                severity:
+                  type: string
+                  enum: [critical, warning, info]
+                message:
+                  type: string
+                threshold_value:
+                  type: number
+                  format: double
+                actual_value:
+                  type: number
+                  format: double
+
+    AlertRuleTriggeredPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                alert_rule_id:
+                  type: integer
+                  format: int64
+                device_id:
+                  type: integer
+                  format: int64
+                rule_name:
+                  type: string
+
+    HeatingCommandExecutedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                heating_system_id:
+                  type: integer
+                  format: int64
+                command_type:
+                  type: string
+                previous_temperature:
+                  type: number
+                  format: double
+                new_temperature:
+                  type: number
+                  format: double
+                triggered_by:
+                  type: string
+                  enum: [user, automation, schedule]
+                user_id:
+                  type: integer
+                  format: int64
+
+    AutomationTriggeredPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                automation_rule_id:
+                  type: integer
+                  format: int64
+                heating_system_id:
+                  type: integer
+                  format: int64
+                rule_name:
+                  type: string
+                conditions_met:
+                  type: object
+                actions_executed:
+                  type: array
+                  items:
+                    type: object
+
+    TemperatureTargetReachedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                heating_system_id:
+                  type: integer
+                  format: int64
+                target_temperature:
+                  type: number
+                  format: double
+                current_temperature:
+                  type: number
+                  format: double
+                time_to_reach_seconds:
+                  type: integer
+
+    ScheduleActivatedPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                schedule_id:
+                  type: integer
+                  format: int64
+                heating_system_id:
+                  type: integer
+                  format: int64
+                schedule_name:
+                  type: string
+                target_temperature:
+                  type: number
+                  format: double
+
+    NotificationRequestPayload:
+      allOf:
+        - $ref: '#/components/schemas/BaseEvent'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                user_id:
+                  type: integer
+                  format: int64
+                notification_type:
+                  type: string
+                channel:
+                  type: string
+                  enum: [email, sms, push, in_app]
+                subject:
+                  type: string
+                message:
+                  type: string
+                priority:
+                  type: string
+                  enum: [low, medium, high, urgent]
+                metadata:
+                  type: object
+
+  securitySchemes:
+    user-password:
+      type: userPassword
+      description: RabbitMQ username and password

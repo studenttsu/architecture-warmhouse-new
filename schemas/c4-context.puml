@@ -1,0 +1,32 @@
+@startuml C4_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контекста системы "Умный дом" (C4 Model - Context Level)
+
+Person(user, "Пользователь", "Владелец умного дома, управляет устройствами и просматривает данные")
+
+System(smartHomeSystem, "Умный дом (Монолит)", "Монолитное приложение на Go для управления умными устройствами и мониторинга температуры")
+
+System_Ext(temperatureSensors, "Датчики температуры", "Физические IoT-датчики, установленные в доме")
+
+System_Ext(heatingDevices, "Системы отопления", "Умные устройства отопления в доме")
+
+System_Ext(temperatureAPI, "Temperature API", "Внешний сервис для получения данных о температуре с датчиков")
+
+SystemDb(database, "PostgreSQL", "База данных для хранения информации о датчиках и устройствах")
+
+Rel(user, smartHomeSystem, "Управляет устройствами, просматривает температуру", "HTTPS/REST API")
+
+Rel(smartHomeSystem, temperatureAPI, "Запрашивает текущие показания температуры", "HTTP/REST")
+
+Rel(temperatureAPI, temperatureSensors, "Получает данные", "IoT Protocol")
+
+Rel(smartHomeSystem, heatingDevices, "Отправляет команды управления", "IoT Protocol")
+
+Rel(smartHomeSystem, database, "Читает/записывает данные о датчиках и устройствах", "PostgreSQL Protocol")
+
+Rel(temperatureSensors, smartHomeSystem, "Регистрируются в системе", "HTTP/REST")
+
+@enduml

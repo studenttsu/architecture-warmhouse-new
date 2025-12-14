@@ -1,0 +1,858 @@
+openapi: 3.0.3
+info:
+  title: Heating Control Service API
+  description: |
+    REST API для управления системами отопления в умном доме.
+    
+    Сервис предоставляет функциональность для:
+    - Управления системами отопления
+    - Настройки расписаний
+    - Создания правил автоматизации
+    - Мониторинга состояния отопления
+  version: 1.0.0
+  contact:
+    name: Smart Home API Support
+    email: api@smarthome.com
+
+servers:
+  - url: http://localhost:8083/api/v1
+    description: Development server
+  - url: https://heating.smarthome.com/v1
+    description: Production server
+
+tags:
+  - name: Heating Systems
+    description: Управление системами отопления
+  - name: Schedules
+    description: Расписания отопления
+  - name: Automation
+    description: Правила автоматизации
+
+paths:
+  /heating-systems:
+    get:
+      tags:
+        - Heating Systems
+      summary: Получить список систем отопления
+      parameters:
+        - name: house_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Список систем отопления
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeatingSystem'
+              examples:
+                systems:
+                  value:
+                    - id: 1
+                      house_id: 1
+                      device_id: 10
+                      name: "Main Heating System"
+                      system_type: "electric"
+                      max_power: 5000
+                      current_power: 3000
+                      target_temperature: 22.0
+                      current_temperature: 21.5
+                      mode: "auto"
+                      is_active: true
+                      pid_kp: 2.0
+                      pid_ki: 0.5
+                      pid_kd: 0.1
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Heating Systems
+      summary: Создать систему отопления
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeatingSystemCreate'
+            examples:
+              electric_system:
+                value:
+                  house_id: 1
+                  device_id: 10
+                  name: "Bedroom Heating"
+                  system_type: "electric"
+                  max_power: 3000
+      responses:
+        '201':
+          description: Система создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingSystem'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /heating-systems/{id}:
+    get:
+      tags:
+        - Heating Systems
+      summary: Получить информацию о системе отопления
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Данные системы отопления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingSystem'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    put:
+      tags:
+        - Heating Systems
+      summary: Обновить систему отопления
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeatingSystemUpdate'
+      responses:
+        '200':
+          description: Система обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingSystem'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /heating-systems/{id}/set-temperature:
+    post:
+      tags:
+        - Heating Systems
+      summary: Установить целевую температуру
+      description: Устанавливает желаемую температуру для системы отопления
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - temperature
+              properties:
+                temperature:
+                  type: number
+                  format: double
+                  minimum: 5.0
+                  maximum: 35.0
+                  description: Целевая температура в градусах Цельсия
+            examples:
+              set_22_degrees:
+                value:
+                  temperature: 22.0
+      responses:
+        '200':
+          description: Температура установлена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  target_temperature:
+                    type: number
+                    format: double
+                  estimated_time_to_reach:
+                    type: integer
+                    description: Примерное время достижения температуры (секунды)
+              example:
+                message: "Target temperature set successfully"
+                target_temperature: 22.0
+                estimated_time_to_reach: 1800
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /heating-systems/{id}/set-mode:
+    post:
+      tags:
+        - Heating Systems
+      summary: Установить режим работы
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mode
+              properties:
+                mode:
+                  type: string
+                  enum: [manual, auto, schedule, eco, off]
+            examples:
+              auto_mode:
+                value:
+                  mode: "auto"
+      responses:
+        '200':
+          description: Режим установлен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  mode:
+                    type: string
+              example:
+                message: "Mode changed successfully"
+                mode: "auto"
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /heating-systems/{id}/schedules:
+    get:
+      tags:
+        - Schedules
+      summary: Получить расписания системы отопления
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Список расписаний
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeatingSchedule'
+              examples:
+                weekday_schedule:
+                  value:
+                    - id: 1
+                      heating_system_id: 1
+                      name: "Weekday Morning"
+                      day_of_week: 1
+                      start_time: "06:00:00"
+                      end_time: "09:00:00"
+                      target_temperature: 22.0
+                      is_active: true
+                    - id: 2
+                      heating_system_id: 1
+                      name: "Weekday Evening"
+                      day_of_week: 1
+                      start_time: "18:00:00"
+                      end_time: "23:00:00"
+                      target_temperature: 21.0
+                      is_active: true
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Schedules
+      summary: Создать расписание
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeatingScheduleCreate'
+            examples:
+              morning_schedule:
+                value:
+                  name: "Morning Warmup"
+                  day_of_week: 1
+                  start_time: "06:00:00"
+                  end_time: "09:00:00"
+                  target_temperature: 22.0
+      responses:
+        '201':
+          description: Расписание создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingSchedule'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /schedules/{id}:
+    put:
+      tags:
+        - Schedules
+      summary: Обновить расписание
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeatingScheduleUpdate'
+      responses:
+        '200':
+          description: Расписание обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingSchedule'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Schedules
+      summary: Удалить расписание
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Расписание удалено
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /heating-systems/{id}/automation-rules:
+    get:
+      tags:
+        - Automation
+      summary: Получить правила автоматизации
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Список правил автоматизации
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AutomationRule'
+              examples:
+                temperature_rule:
+                  value:
+                    - id: 1
+                      heating_system_id: 1
+                      user_id: 100
+                      rule_name: "Night Temperature Reduction"
+                      rule_type: "time_based"
+                      conditions:
+                        time:
+                          between: ["22:00", "06:00"]
+                      actions:
+                        set_temperature: 18
+                        set_mode: "eco"
+                      priority: 10
+                      is_active: true
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Automation
+      summary: Создать правило автоматизации
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutomationRuleCreate'
+            examples:
+              temperature_based:
+                summary: Правило на основе температуры
+                value:
+                  rule_name: "Auto Heat When Cold"
+                  rule_type: "temperature_based"
+                  conditions:
+                    temperature:
+                      less_than: 18
+                  actions:
+                    set_temperature: 21
+                    set_mode: "auto"
+                  priority: 5
+              presence_based:
+                summary: Правило на основе присутствия
+                value:
+                  rule_name: "Eco Mode When Away"
+                  rule_type: "presence_based"
+                  conditions:
+                    presence: false
+                    duration_minutes: 60
+                  actions:
+                    set_temperature: 16
+                    set_mode: "eco"
+                  priority: 8
+      responses:
+        '201':
+          description: Правило создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRule'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /automation-rules/{id}:
+    put:
+      tags:
+        - Automation
+      summary: Обновить правило автоматизации
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutomationRuleUpdate'
+      responses:
+        '200':
+          description: Правило обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRule'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Automation
+      summary: Удалить правило автоматизации
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Правило удалено
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    HeatingSystem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        house_id:
+          type: integer
+          format: int64
+        device_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        system_type:
+          type: string
+          enum: [electric, gas, heat_pump, hybrid]
+        max_power:
+          type: integer
+          description: Максимальная мощность (Вт)
+        current_power:
+          type: integer
+          description: Текущая мощность (Вт)
+        target_temperature:
+          type: number
+          format: double
+        current_temperature:
+          type: number
+          format: double
+        mode:
+          type: string
+          enum: [manual, auto, schedule, eco, off]
+        is_active:
+          type: boolean
+        pid_kp:
+          type: number
+          format: double
+          description: PID коэффициент P
+        pid_ki:
+          type: number
+          format: double
+          description: PID коэффициент I
+        pid_kd:
+          type: number
+          format: double
+          description: PID коэффициент D
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    HeatingSystemCreate:
+      type: object
+      required:
+        - house_id
+        - device_id
+        - name
+        - system_type
+        - max_power
+      properties:
+        house_id:
+          type: integer
+          format: int64
+        device_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        system_type:
+          type: string
+          enum: [electric, gas, heat_pump, hybrid]
+        max_power:
+          type: integer
+
+    HeatingSystemUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        target_temperature:
+          type: number
+          format: double
+        mode:
+          type: string
+          enum: [manual, auto, schedule, eco, off]
+        is_active:
+          type: boolean
+        pid_kp:
+          type: number
+          format: double
+        pid_ki:
+          type: number
+          format: double
+        pid_kd:
+          type: number
+          format: double
+
+    HeatingSchedule:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        heating_system_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        day_of_week:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: День недели (0=Понедельник, 6=Воскресенье)
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        target_temperature:
+          type: number
+          format: double
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    HeatingScheduleCreate:
+      type: object
+      required:
+        - name
+        - day_of_week
+        - start_time
+        - end_time
+        - target_temperature
+      properties:
+        name:
+          type: string
+        day_of_week:
+          type: integer
+          minimum: 0
+          maximum: 6
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        target_temperature:
+          type: number
+          format: double
+
+    HeatingScheduleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        target_temperature:
+          type: number
+          format: double
+        is_active:
+          type: boolean
+
+    AutomationRule:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        heating_system_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        rule_name:
+          type: string
+        rule_type:
+          type: string
+          enum: [temperature_based, time_based, presence_based, weather_based]
+        conditions:
+          type: object
+          additionalProperties: true
+          description: Условия срабатывания правила (JSON)
+        actions:
+          type: object
+          additionalProperties: true
+          description: Действия при срабатывании (JSON)
+        priority:
+          type: integer
+          description: Приоритет правила (выше = важнее)
+        is_active:
+          type: boolean
+        last_triggered:
+          type: string
+          format: date-time
+          nullable: true
+        trigger_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AutomationRuleCreate:
+      type: object
+      required:
+        - rule_name
+        - rule_type
+        - conditions
+        - actions
+      properties:
+        rule_name:
+          type: string
+        rule_type:
+          type: string
+          enum: [temperature_based, time_based, presence_based, weather_based]
+        conditions:
+          type: object
+          additionalProperties: true
+        actions:
+          type: object
+          additionalProperties: true
+        priority:
+          type: integer
+          default: 5
+
+    AutomationRuleUpdate:
+      type: object
+      properties:
+        rule_name:
+          type: string
+        conditions:
+          type: object
+          additionalProperties: true
+        actions:
+          type: object
+          additionalProperties: true
+        priority:
+          type: integer
+        is_active:
+          type: boolean
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+
+  responses:
+    BadRequestError:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Bad Request"
+            message: "Invalid parameters"
+            code: "INVALID_REQUEST"
+
+    NotFoundError:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Not Found"
+            message: "Heating system not found"
+            code: "SYSTEM_NOT_FOUND"
+
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Internal Server Error"
+            message: "An unexpected error occurred"
+            code: "INTERNAL_ERROR"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

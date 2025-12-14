@@ -1,0 +1,173 @@
+@startuml ER_Diagram_TelemetryService
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define primary_key(x) <b><u>x</u></b>
+!define foreign_key(x) <i>x</i>
+
+title ER-диаграмма Telemetry Service (TimescaleDB)
+
+entity Device {
+    primary_key(id): BIGSERIAL
+    --
+    name: VARCHAR(255)
+    location: VARCHAR(255)
+    --
+    Ссылка на Device Service
+}
+
+entity User {
+    primary_key(id): BIGSERIAL
+    --
+    email: VARCHAR(255)
+    --
+    Ссылка на User Service
+}
+
+entity TelemetryData {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    sensor_type: VARCHAR(50)
+    value: DOUBLE PRECISION
+    unit: VARCHAR(20)
+    quality: INTEGER
+    timestamp: TIMESTAMP
+    metadata: JSONB
+    --
+    Hypertable (TimescaleDB)
+    Секционирование по timestamp
+    
+    Типы датчиков:
+    - temperature
+    - humidity
+    - pressure
+    - power_consumption
+    - battery_level
+}
+
+entity TelemetryAggregation {
+    <b><u>device_id</u></b>: BIGINT
+    <b><u>sensor_type</u></b>: VARCHAR(50)
+    <b><u>time_bucket</u></b>: TIMESTAMP
+    --
+    avg_value: DOUBLE PRECISION
+    min_value: DOUBLE PRECISION
+    max_value: DOUBLE PRECISION
+    stddev_value: DOUBLE PRECISION
+    count: INTEGER
+    --
+    Continuous Aggregate
+    Интервалы: 1min, 5min, 1hour, 1day
+    Составной первичный ключ: (device_id, sensor_type, time_bucket)
+}
+
+entity AlertRule {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    foreign_key(user_id): BIGINT
+    rule_name: VARCHAR(255)
+    sensor_type: VARCHAR(50)
+    condition: VARCHAR(50)
+    threshold: DOUBLE PRECISION
+    hysteresis: DOUBLE PRECISION
+    severity: VARCHAR(50)
+    is_active: BOOLEAN
+    cooldown_minutes: INTEGER
+    created_at: TIMESTAMP
+    updated_at: TIMESTAMP
+    --
+    Условия:
+    - greater_than
+    - less_than
+    - equals
+    - out_of_range
+}
+
+entity Alert {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    foreign_key(alert_rule_id): BIGINT
+    alert_type: VARCHAR(100)
+    severity: VARCHAR(50)
+    message: TEXT
+    threshold_value: DOUBLE PRECISION
+    actual_value: DOUBLE PRECISION
+    is_resolved: BOOLEAN
+    resolved_at: TIMESTAMP
+    acknowledged_at: TIMESTAMP
+    acknowledged_by: BIGINT
+    created_at: TIMESTAMP
+    --
+    Уровень важности: critical, warning, info
+}
+
+entity DataRetentionPolicy {
+    primary_key(id): BIGSERIAL
+    --
+    sensor_type: VARCHAR(50)
+    raw_data_days: INTEGER
+    aggregated_1min_days: INTEGER
+    aggregated_1hour_days: INTEGER
+    aggregated_1day_days: INTEGER
+    is_active: BOOLEAN
+    --
+    Управление жизненным циклом данных
+}
+
+entity SensorCalibration {
+    primary_key(id): BIGSERIAL
+    --
+    foreign_key(device_id): BIGINT
+    sensor_type: VARCHAR(50)
+    offset: DOUBLE PRECISION
+    multiplier: DOUBLE PRECISION
+    calibration_date: TIMESTAMP
+    expires_at: TIMESTAMP
+    notes: TEXT
+    --
+    Калибровка датчиков
+}
+
+' Relationships
+Device ||--o{ TelemetryData : "generates"
+Device ||--o{ TelemetryAggregation : "aggregated from"
+Device ||--o{ AlertRule : "monitored by"
+Device ||--o{ Alert : "triggers"
+Device ||--o{ SensorCalibration : "calibrated"
+User ||--o{ AlertRule : "creates"
+AlertRule ||--o{ Alert : "generates"
+
+note right of TelemetryData
+  Hypertable оптимизирована для
+  временных рядов.
+  
+  Автоматическое секционирование
+  по timestamp (1 день).
+  
+  Индексы:
+  - (device_id, timestamp DESC)
+  - (sensor_type, timestamp DESC)
+end note
+
+note right of TelemetryAggregation
+  Continuous Aggregate автоматически
+  вычисляется TimescaleDB.
+  
+  Материализованное представление
+  для быстрых запросов.
+  
+  Обновляется в реальном времени.
+end note
+
+note right of DataRetentionPolicy
+  Автоматическое удаление старых
+  данных согласно политике.
+  
+  Сырые данные: 30 дней
+  Агрегаты 1min: 90 дней
+  Агрегаты 1hour: 1 год
+  Агрегаты 1day: 5 лет
+end note
+
+@enduml

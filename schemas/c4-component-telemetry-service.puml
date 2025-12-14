@@ -1,0 +1,65 @@
+    @startuml C4_Component_TelemetryService
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов Telemetry Service (C4 Model - Component Level)
+
+Container(apiGateway, "API Gateway", "Kong/NGINX", "Маршрутизация запросов")
+
+ContainerDb(telemetryDb, "Telemetry Database", "TimescaleDB", "Временные ряды данных")
+
+ContainerQueue(messageBroker, "Message Broker", "RabbitMQ", "Передача событий")
+
+System_Ext(temperatureAPI, "Temperature API", "Внешний API датчиков")
+
+Container_Boundary(telemetryService, "Telemetry Service") {
+    Component(telemetryAPI, "Telemetry API Controller", "Go/Gin", "REST API для получения телеметрических данных")
+    
+    Component(dataCollector, "Data Collector", "Go", "Сбор данных с различных источников")
+    
+    Component(dataAggregator, "Data Aggregator", "Go", "Агрегация и обработка данных")
+    
+    Component(timeSeriesWriter, "Time Series Writer", "Go", "Запись временных рядов в БД")
+    
+    Component(queryEngine, "Query Engine", "Go", "Выполнение запросов к временным рядам")
+    
+    Component(alertEngine, "Alert Engine", "Go", "Проверка пороговых значений и генерация алертов")
+    
+    Component(dataValidator, "Data Validator", "Go", "Валидация входящих данных")
+    
+    Component(eventPublisher, "Event Publisher", "Go", "Публикация событий телеметрии")
+    
+    Component(externalAPIClient, "External API Client", "Go", "Клиент для внешних API")
+}
+
+' External interactions
+Rel(apiGateway, telemetryAPI, "HTTP-запросы", "REST/JSON")
+
+' API interactions
+Rel(telemetryAPI, queryEngine, "Запрашивает данные")
+Rel(telemetryAPI, dataCollector, "Триггерит сбор данных")
+
+' Data collection flow
+Rel(dataCollector, externalAPIClient, "Запрашивает данные")
+Rel(externalAPIClient, temperatureAPI, "HTTP-запросы", "REST")
+
+Rel(dataCollector, dataValidator, "Валидирует данные")
+Rel(dataCollector, dataAggregator, "Передаёт данные")
+
+' Data processing flow
+Rel(dataAggregator, timeSeriesWriter, "Передаёт обработанные данные")
+Rel(dataAggregator, alertEngine, "Проверяет пороги")
+
+' Storage interactions
+Rel(timeSeriesWriter, telemetryDb, "Записывает временные ряды", "SQL")
+Rel(queryEngine, telemetryDb, "Читает данные", "SQL")
+
+' Alert and event handling
+Rel(alertEngine, eventPublisher, "Публикует алерты")
+Rel(dataAggregator, eventPublisher, "Публикует события данных")
+
+' Message broker
+Rel(eventPublisher, messageBroker, "Публикует события", "AMQP")
+
+@enduml
